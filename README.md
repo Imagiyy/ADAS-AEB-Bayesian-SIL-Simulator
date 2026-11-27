@@ -83,3 +83,4 @@ xdg-open report.html  # View interactive telemetry & Continuous Drive Mode (macO
 **All Rights Reserved © 2026 [Imagiyy](https://github.com/Imagiyy).**
 
 - **Issues & Feedback:** [GitHub Issues](https://github.com/Imagiyy/Edge-AI-Guardian--Multi-Domain-AEB-Co-Processor-SIL-Simulator/issues)
+- **Direct Contact:** [zuwiabrar@gmail.com](mailto:zuwiabrar@gmail.com)
