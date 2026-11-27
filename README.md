@@ -1,183 +1,85 @@
-# Edge AI Guardian: Multi-Domain AEB Co-Processor SIL Simulator
+# 🛡️ Edge AI Guardian: Multi-Domain AEB Co-Processor SIL Simulator
 
-[![Status: Production-Ready](https://img.shields.us/badge/Status-Production--Ready-success.svg)](#)
-[![Dependencies: Zero](https://img.shields.us/badge/Dependencies-Zero-blue.svg)](#)
-[![Python: 3.8+](https://img.shields.us/badge/Python-3.8%2B-blue.svg)](#)
-[![Track: Tata Technologies InnoVent](https://img.shields.us/badge/Track-Tata%20Technologies%20InnoVent-orange.svg)](#)
+Zero-dependency Python Software-in-the-Loop (SIL) simulator and HTML telemetry dashboard for evaluating an inline ADAS co-processor that suppresses phantom Automatic Emergency Braking (AEB) false triggers via a 7-domain Bayesian threat scorer.
 
-An interactive, high-fidelity Software-in-the-Loop (SIL) simulator for the **Edge AI Guardian ADAS Co-Processor**. The Edge AI Guardian is a low-latency, modular safety validation layer designed to prevent **Automatic Emergency Braking (AEB) false-triggering** caused by road phantom targets (e.g. tree shadows, toll booth structures, speed breakers) under complex Indian road conditions.
-
----
-
-## 📖 Table of Contents
-- [System Architecture](#-system-architecture)
-- [Mathematical & Physics Formulations](#-mathematical--physics-formulations)
-  - [1. Multivariate Bayesian Threat Scorer](#1-multivariate-bayesian-threat-scorer)
-  - [2. Vehicle Dynamics & Friction Circle Limit](#2-vehicle-dynamics--friction-circle-limit)
-  - [3. Grade Compensation](#3-grade-compensation)
-  - [4. V2V Security reputation decay](#4-v2v-security-reputation-decay)
-- [Simulator Features & Real-Time Controls](#-simulator-features--real-time-controls)
-- [Simulation Scenario Profiles](#-simulation-scenario-profiles)
-- [Project Directory Structure](#-project-directory-structure)
-- [Quick Start & Execution](#-quick-start--execution)
-- [Co-Processor Benchmarks](#-co-processor-benchmarks)
-
----
-
-## 🧠 System Architecture
-
-The Edge AI Guardian sits as an inline validator between the factory ADAS primary ECU and the braking actuator.
+[![Python](https://img.shields.io/badge/Python-3.8%2B%20(Zero%20Deps)-2563eb?style=for-the-badge&logo=python&logoColor=white)](main.py)
+[![Latency](https://img.shields.io/badge/Compute-1.5%20%C2%B5s%20%7C%20101.5%20%C2%B5s%20Total-0f766e?style=for-the-badge)](#co-processor-benchmarks)
+[![Scenarios](https://img.shields.io/badge/SIL%20Profiles-7%20Road%20Scenarios-15803d?style=for-the-badge)](#simulation-scenarios)
+[![License](https://img.shields.io/badge/License-All%20Rights%20Reserved-475569?style=for-the-badge)](#license--contact)
 
 ```mermaid
-graph TD
-    A[Primary ADAS ECU] -->|Brake Request| B[Edge AI Guardian Co-Processor]
-    B -->|7-Domain Scorer| C{Hard-Veto Evaluator}
-    D[Sensors Array] -->|Telemetry Inputs| B
-    C -->|Pass Through| E[Brake Actuator]
-    C -->|Veto / Suppress Phantom| F[Braking Suppressed]
-    subgraph Sensors Array
-        S1[OPS243-C FMCW Radar]
-        S2[3x TF-Luna LiDAR Array]
-        S3[ICM-42688-P 6-Axis IMU]
-        S4[AS5600 Magnetic Encoder]
-        S5[NEO-6M GPS Receiver]
-        S6[OV2640 Context Camera]
-        S7[V2V Telemetry Node]
-    end
-    S1 --> D
-    S2 --> D
-    S3 --> D
-    S4 --> D
-    S5 --> D
-    S6 --> D
-    S7 --> D
+graph LR
+    ECU["Primary ADAS ECU<br/>(Brake Request)"] --> Guard["Edge AI Guardian<br/>7-Domain Bayesian Scorer"]
+    Sensors["Radar · 3x LiDAR · IMU<br/>Encoder · GPS · Camera · V2V"] --> Guard
+    Guard --> Veto{"Hard-Veto Gate"}
+    Veto -->|"Genuine Target"| Brake["Brake Actuator"]
+    Veto -->|"Phantom Target"| Suppress["AEB Suppressed"]
 ```
 
 ---
 
-## 📊 Mathematical & Physics Formulations
+## ⚡ Quickstart
 
-### 1. Multivariate Bayesian Threat Scorer
-Instead of using unsafe weighted linear sums, the threat scoring engine uses an iterative **Bayesian Update Loop**. It treats each sensor domain as an independent source of evidence, updating the posterior probability $P(\text{genuine} \mid E)$ from a default prior $P(\text{genuine}) = 0.50$.
+Prerequisites: **Python 3.8+** (standard library only; no external `pip` packages required).
 
-For each domain $i$:
-$$\text{Odds}_{\text{posterior}} = \text{Odds}_{\text{prior}} \times \text{LR}_i$$
-$$P_{\text{posterior}} = \frac{\text{Odds}_{\text{posterior}}}{1 + \text{Odds}_{\text{posterior}}}$$
+```bash
+git clone https://github.com/Imagiyy/Edge-AI-Guardian--Multi-Domain-AEB-Co-Processor-SIL-Simulator.git
+cd Edge-AI-Guardian--Multi-Domain-AEB-Co-Processor-SIL-Simulator
 
-Where the **Likelihood Ratio (LR)** is defined as:
-$$\text{LR}_i = \frac{P(E_i \mid \text{genuine})}{P(E_i \mid \text{phantom})}$$
-
-- **Hard-Veto Rule:** Command suppression is blocked ($P_{\text{genuine}} = 1.0$) unless both the FMCW Radar and the 3x LiDAR array simultaneously confirm the absolute absence of a tracking target.
-
-### 2. Vehicle Dynamics & Friction Circle Limit
-During cornering maneuvers, the maximum deceleration the tires can sustain longitudinally is capped by lateral loads. The simulator evaluates this dynamically using the **Friction Circle Limit**:
-$$a_{\text{long, max}} = \sqrt{(\mu \cdot g)^2 - a_{\text{lat}}^2}$$
-Where:
-- $\mu$ is the tyre-road friction coefficient.
-- $g$ is the acceleration due to gravity ($9.81 \text{ m/s}^2$).
-- $a_{\text{lat}}$ is the lateral acceleration derived from the bicycle model: $a_{\text{lat}} = v \cdot \omega$.
-
-If the co-processor requests a deceleration $a_{\text{commanded}} > a_{\text{long, max}}$, the braking command is capped to the safe tire limits, and a **Friction Limit Veto** is flagged on the telemetry dashboard.
-
-### 3. Grade Compensation
-When negotiating grades, gravity affects deceleration. The simulator applies the grade compensation equation to yield the effective deceleration:
-$$a_{\text{eff}} = a_{\text{applied}} + g \cdot \sin(\theta)$$
-Where:
-- $\theta > 0$ represents an uphill grade (gravity assists deceleration).
-- $\theta < 0$ represents a downhill grade (gravity opposes deceleration).
-
-### 4. V2V Security Reputation Decay
-V2V messages from external fleet units are passed through an **Exponential Moving Average (EMA) Reputation Decay Filter** to identify cyber-physical attacks:
-$$R_{t} = \alpha \cdot R_{t-1} + (1 - \alpha) \cdot \Delta R$$
-Kinematically implausible alerts (e.g. rapid acceleration spikes) or failed CRC checks trigger rapid reputation decay, causing the co-processor to suppress rogue alerts.
-
----
-
-## ⚡ Simulator Features & Real-Time Controls
-
-The dashboard comes with an interactive client-side **Continuous Drive Mode** featuring:
-- **Weather Profiles:** Toggle between environments (Sunny, Rainy, Hydroplaning, Damp, Snowy, Black Ice, Muddy, Loose Gravel) to observe their effect on the road friction coefficient $\mu$.
-- **Real-Time Braking & Collision Evaluation:**
-  - **Safe Stop:** If the vehicle stops safely before hitting an obstacle, it shows a green banner detailing the stopping time, initial speed, and stopping distance.
-  - **Collision Notification:** If target deceleration cannot stop the vehicle in time due to speed or slick weather, a flashing red warning banner displays the crash impact speed and braking duration prior to impact.
-- **Dynamic Terrain Spikes:** Toggling a Speed Bump injects high-amplitude, short-duration Z-axis vertical acceleration spikes into the IMU sensor to evaluate vibration-phantom suppression.
-- **Rogue V2V Attacks:** Trigger kinematically implausible alerts to watch the co-processor's trust decay filter suppress the attack on the fly.
-
----
-
-## 🛣️ Simulation Scenario Profiles
-
-The compiler evaluates seven standardized scenarios representing standard Indian road profiles:
-
-| Scenario | Name | Speed | Expected Decision | Focus |
-|---|---|---|---|---|
-| **S1** | Toll Booth Canopy | 50 km/h | `SUPPRESS_PHANTOM` | Lighting context camera overrides shadow phantom |
-| **S2** | Speed Breaker | 40 km/h | `SUPPRESS_PHANTOM` | IMU Z-axis spike filter detects vertical profile |
-| **S3** | Tree Shadow Bands | 60 km/h | `SUPPRESS_PHANTOM` | 5 Hz light-dark frequency detection |
-| **S4** | Adverse Weather | 45 km/h | `SUPPRESS_PHANTOM` | High noise index camera suppression |
-| **S5** | Genuine Collision | 60 km/h | `FULL_BRAKE` | AEB gate opens for valid FMCW + LiDAR targets |
-| **S6** | Ghat Cornering | 50 km/h | `FULL_BRAKE` | Friction circle cap active on wet asphalt |
-| **S7** | Rogue V2V Attack | 55 km/h | `FULL_BRAKE` | Rejection of kinematically implausible rogue messages |
-
----
-
-## 📂 Project Directory Structure
-
-```
-edge-ai-guardian/
-├── main.py                  # Simulator Entry point
-├── config.py                # Hyperparameters, sensor specs, thresholds
-├── models/
-│   ├── vehicle.py           # Longitudinal & lateral dynamics
-│   └── obstacle.py          # Obstacle entity kinematic states
-├── sensors/
-│   ├── radar.py             # 24 GHz FMCW Doppler sensor
-│   ├── lidar.py             # 3-Ray TF-Luna LiDAR array
-│   ├── imu.py               # ICM-42688-P 6-axis IMU model
-│   ├── encoder.py           # AS5600 wheel encoder model
-│   ├── gps.py               # NEO-6M GPS & phantom prior database
-│   ├── camera.py            # OV2640 context camera model
-│   └── v2v.py               # V2V receiver & EMA trust validator
-├── scorer/
-│   └── bayesian_scorer.py   # 7-Domain Bayesian update engine
-├── scenarios/
-│   └── definitions.py       # Pre-configured scenario profiles
-├── engine/
-│   └── simulator.py         # 50 Hz simulation time-stepper
-└── dashboard/
-    └── generator.py         # Interactive HTML report compiler
+python3 main.py       # Runs all 7 scenarios @ 50 Hz and compiles ./report.html
+xdg-open report.html  # View interactive telemetry & Continuous Drive Mode (macOS: open report.html)
 ```
 
 ---
 
-## 🚀 Quick Start & Execution
+## 🛣️ Simulation Scenarios
 
-### Prerequisites
-- Python 3.8+ (No external package dependencies needed).
+| ID | Scenario Profile | Speed | Expected Decision | Domain Focus |
+| :---: | :--- | :---: | :--- | :--- |
+| **S1** | Toll Booth Canopy | 50 km/h | `SUPPRESS_PHANTOM` | Overhead structure & lighting camera context |
+| **S2** | Speed Breaker | 40 km/h | `SUPPRESS_PHANTOM` | IMU Z-axis vertical impulse profile |
+| **S3** | Tree Shadow Bands | 60 km/h | `SUPPRESS_PHANTOM` | 5 Hz periodic shadow-band modulation |
+| **S4** | Adverse Weather | 45 km/h | `SUPPRESS_PHANTOM` | High camera noise index handling |
+| **S5** | Genuine Collision | 60 km/h | `FULL_BRAKE` | Hard-veto opens on corroborating Radar + LiDAR |
+| **S6** | Ghat Cornering | 50 km/h | `FULL_BRAKE` | Wet-asphalt lateral friction circle cap |
+| **S7** | Rogue V2V Attack | 55 km/h | `FULL_BRAKE` | EMA reputation decay suppresses forged alerts |
 
-### Steps
-1. Clone the repository and navigate to the directory:
-   ```bash
-   git clone https://github.com/<your-username>/edge-ai-guardian.git
-   cd edge-ai-guardian
-   ```
-2. Run the compiler:
-   ```bash
-   python3 main.py
-   ```
-3. Open the compiled [report.html](report.html) in your browser:
-   ```bash
-   # Linux
-   xdg-open report.html
-   # macOS
-   open report.html
-   ```
+- **Interactive Dashboard (`report.html`):** Toggle weather surfaces (`Sunny` → `Black Ice`), trigger synthetic speed bumps or rogue V2V alerts, and inspect stopping distance vs crash speed live.
+
+<details>
+<summary>📐 Mathematical models, 7-sensor array &amp; directory layout</summary>
+
+### Governing Formulations
+- **Iterative Bayesian Update:** $\text{Odds}_{\text{post}} = \text{Odds}_{\text{prior}} \times \text{LR}_i$ from $P(\text{genuine}) = 0.50$, gated by a **Hard-Veto** unless both FMCW Radar (`OPS243-C`) and the 3× LiDAR array (`TF-Luna`) confirm zero target presence.
+- **Friction Circle Limit:** Caps longitudinal braking at $a_{\text{long,max}} = \sqrt{(\mu g)^2 - a_{\text{lat}}^2}$ (`a_lat = v * ω`).
+- **Grade Compensation:** $a_{\text{eff}} = a_{\text{applied}} + g \sin(\theta)$.
+- **V2V Trust Decay:** Exponential Moving Average $R_t = \alpha R_{t-1} + (1 - \alpha)\Delta R$ drops kinematically implausible or CRC-invalid peers.
+
+### Project Structure
+```text
+.
+├── main.py                  # Entry point compiling report.html & CLI summary
+├── config.py                # Thresholds, sensor noise specs & constants
+├── engine/simulator.py      # 50 Hz simulation time-stepper
+├── models/                  # Vehicle bicycle/longitudinal dynamics & obstacles
+├── sensors/                 # radar, lidar, imu, encoder, gps, camera, v2v
+├── scorer/bayesian_scorer.py# 7-domain likelihood ratio evaluator
+├── scenarios/definitions.py # Scenarios S1–S7
+└── dashboard/generator.py   # Self-contained HTML telemetry builder
+```
+
+</details>
 
 ---
 
 ## 📉 Co-Processor Benchmarks
 
-- **MCU Compute Latency:** 1.5 µs (256 instruction cycles @ 168 MHz).
-- **Solid State Relay Switching Latency:** 100.0 µs.
-- **Total Co-processor Latency:** **101.5 µs**.
-- *This compute envelope consumes only ~0.04% of the average brake chain time (250.0 ms), verifying its real-time vehicle integration.*
+- **MCU Compute Latency:** `1.5 µs` (`256` cycles @ `168 MHz`) · **Solid-State Relay:** `100.0 µs` · **Total Inline Envelope:** **`101.5 µs`** (`~0.04%` of a `250 ms` brake chain).
+
+---
+
+## 📄 License & Contact
+
+**All Rights Reserved © 2026 [Imagiyy](https://github.com/Imagiyy).**
+
+- **Issues & Feedback:** [GitHub Issues](https://github.com/Imagiyy/Edge-AI-Guardian--Multi-Domain-AEB-Co-Processor-SIL-Simulator/issues)
