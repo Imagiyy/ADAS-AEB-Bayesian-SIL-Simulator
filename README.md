@@ -23,8 +23,8 @@ graph LR
 Prerequisites: **Python 3.8+** (standard library only; no external `pip` packages required).
 
 ```bash
-git clone https://github.com/Imagiyy/Edge-AI-Guardian--Multi-Domain-AEB-Co-Processor-SIL-Simulator.git
-cd Edge-AI-Guardian--Multi-Domain-AEB-Co-Processor-SIL-Simulator
+git clone https://github.com/Imagiyy/ADAS-AEB-Bayesian-SIL-Simulator.git
+cd ADAS-AEB-Bayesian-SIL-Simulator
 
 python3 main.py       # Runs all 7 scenarios @ 50 Hz and compiles ./report.html
 xdg-open report.html  # View interactive telemetry & Continuous Drive Mode (macOS: open report.html)
@@ -82,5 +82,5 @@ xdg-open report.html  # View interactive telemetry & Continuous Drive Mode (macO
 
 **All Rights Reserved © 2026 [Imagiyy](https://github.com/Imagiyy).**
 
-- **Issues & Feedback:** [GitHub Issues](https://github.com/Imagiyy/Edge-AI-Guardian--Multi-Domain-AEB-Co-Processor-SIL-Simulator/issues)
+- **Issues & Feedback:** [GitHub Issues](https://github.com/Imagiyy/ADAS-AEB-Bayesian-SIL-Simulator/issues)
 - **Direct Contact:** [zuwiabrar@gmail.com](mailto:zuwiabrar@gmail.com)
